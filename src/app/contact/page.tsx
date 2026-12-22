@@ -65,6 +65,23 @@ Message:
 ${formData.message}
 `;
 
+    // The same enquiry for the CRM, where it becomes a lead (app/api/enquiry).
+    // It goes alongside the email and carries on if the visitor leaves the page.
+    const lead = fetch("/api/enquiry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        subjects: formData.subject.length ? formData.subject : ["General Support"],
+        message: formData.message.slice(0, 5000),
+        extra_note: new FormData(e.currentTarget as HTMLFormElement).get("extra_note"),
+      }),
+    }).then((response) => response.ok, () => false);
+
+    let problem = "";
     try {
       const response = await fetch("https://api.web3forms.com/submit", {
         method: "POST",
@@ -85,25 +102,27 @@ ${formData.message}
       });
 
       const result = await response.json();
-      if (result.success) {
-        setSubmitted(true);
-        setFormData({
-          name: "",
-          email: "",
-          phone: "",
-          subject: ["Wealth Creation"] as string[],
-          message: "",
-          agree: false,
-        });
-        setTimeout(() => setSubmitted(false), 5000);
-      } else {
-        setSubmitError(result.message || "Something went wrong. Please try again.");
-      }
-    } catch (error) {
-      setSubmitError("Failed to send message. Please check your internet connection.");
-    } finally {
-      setIsSubmitting(false);
+      if (!result.success) problem = result.message || "Something went wrong. Please try again.";
+    } catch {
+      problem = "Failed to send message. Please check your internet connection.";
     }
+
+    // If only the email failed, the enquiry still reached us as a lead.
+    if (problem && !(await lead)) {
+      setSubmitError(problem);
+    } else {
+      setSubmitted(true);
+      setFormData({
+        name: "",
+        email: "",
+        phone: "",
+        subject: ["Wealth Creation"] as string[],
+        message: "",
+        agree: false,
+      });
+      setTimeout(() => setSubmitted(false), 5000);
+    }
+    setIsSubmitting(false);
   };
 
   return (
@@ -185,6 +204,11 @@ ${formData.message}
               </div>
             ) : (
               <form className="space-y-6" onSubmit={handleSubmit}>
+                {/* Not for people: a spam robot that fills in every field gives itself away. */}
+                <div aria-hidden="true" className="absolute -left-[9999px]">
+                  <label htmlFor="c-extra-note">Leave this field empty</label>
+                  <input id="c-extra-note" name="extra_note" type="text" tabIndex={-1} autoComplete="off" />
+                </div>
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   <div>
                     <label htmlFor="c-name" className="field-label">Full Name</label>
